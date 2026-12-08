@@ -4737,7 +4737,21 @@ describe("ACP v2 prompts", () => {
     ]);
   });
 
-  it("sends the tail of a text block whose stream was cut short from the consolidated message", async () => {
+  it.each([
+    {
+      // The stream loses the rest of the block, and the consolidated message holds it.
+      sent: "the tail of a text block whose stream was cut short",
+      consolidated: "Here is the answer.",
+      chunks: ["Here is", " the answer."],
+    },
+    {
+      // Claude Code puts a MessageDisplay hook's displayContent in the
+      // consolidated message, but not in the deltas: a timestamp plugin's stamp.
+      sent: "nothing of a streamed text block that a MessageDisplay hook prefixed",
+      consolidated: "[11:05:31 +13s] Here is",
+      chunks: ["Here is"],
+    },
+  ])("sends $sent from the consolidated message", async ({ consolidated, chunks }) => {
     scriptTurns(async function* (options) {
       yield stream(options, {
         type: "message_start",
@@ -4753,8 +4767,7 @@ describe("ACP v2 prompts", () => {
         index: 0,
         delta: { type: "text_delta", text: "Here is" },
       });
-      // The stream loses the rest of the block, and the consolidated message holds it.
-      yield assistantText(options, "Here is the answer.");
+      yield assistantText(options, consolidated);
       yield result(options);
     });
     const client = v2Client();
@@ -4771,10 +4784,7 @@ describe("ACP v2 prompts", () => {
         messageId: update.messageId,
         text: (update.content as { text: string }).text,
       })),
-    ).toEqual([
-      { messageId: "msg_answer", text: "Here is" },
-      { messageId: "msg_answer", text: " the answer." },
-    ]);
+    ).toEqual(chunks.map((chunk) => ({ messageId: "msg_answer", text: chunk })));
   });
 
   it("drops the consolidated messages of the work a cancel stops, except the results of its shown tool calls", async () => {

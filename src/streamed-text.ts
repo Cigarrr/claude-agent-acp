@@ -48,6 +48,12 @@ export function recordStreamedDelta(
  * tail if the stream was cut short mid-block. Matching on content rather than
  * the message id keeps the dedupe robust for gateways without a stable id.
  * Tool-use and other blocks pass through untouched.
+ *
+ * Nothing is left either of a block that ends with its streamed text. Claude
+ * Code puts the `displayContent` of a `MessageDisplay` hook in the
+ * consolidated message, but the deltas carry the model's text. A timestamp
+ * plugin that streams "Done." thus consolidates "[11:05:31 +13s] Done.". The
+ * hook's text is display-only, so it does not reach the client.
  */
 export function unstreamedRemainder<Block extends { type: string }>(
   blocks: Block[],
@@ -64,18 +70,18 @@ export function unstreamedRemainder<Block extends { type: string }>(
     const full = (item.type === "text" ? block.text : block.thinking) ?? "";
     // Empty assembled blocks carry nothing: drop them.
     if (full.length === 0) continue;
-    // A streamed block of the same type whose text is a prefix of this one
-    // was already delivered, at least partly. A non-empty streamed text is
-    // required so an empty or aborted streamed block does not swallow it.
+    // A streamed block of the same type that starts this one (a cut-short
+    // stream) or ends it (a MessageDisplay hook's text before it) was already
+    // delivered, at least partly. A non-empty streamed text is required so an
+    // empty or aborted streamed block does not swallow it.
     const streamed = streamedBlocks[streamPos];
-    if (
-      streamed &&
-      streamed.type === item.type &&
-      streamed.text.length > 0 &&
-      full.startsWith(streamed.text)
-    ) {
+    const delivered =
+      streamed && streamed.type === item.type && streamed.text.length > 0
+        ? deliveredLength(full, streamed.text)
+        : undefined;
+    if (delivered !== undefined) {
       streamPos++;
-      const remainder = full.slice(streamed.text.length);
+      const remainder = full.slice(delivered);
       if (remainder.length === 0) continue;
       kept.push({ ...item, [item.type === "text" ? "text" : "thinking"]: remainder });
       continue;
@@ -83,4 +89,15 @@ export function unstreamedRemainder<Block extends { type: string }>(
     kept.push(item);
   }
   return kept;
+}
+
+/**
+ * How much of the assembled text `full` the client already has from the
+ * streamed text `streamed`: up to the end of `streamed` when `full` starts
+ * with it, all of `full` when `full` ends with it, otherwise `undefined`.
+ */
+function deliveredLength(full: string, streamed: string): number | undefined {
+  if (full.startsWith(streamed)) return streamed.length;
+  if (full.endsWith(streamed)) return full.length;
+  return undefined;
 }
