@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.116.1](https://github.com/agentclientprotocol/claude-agent-acp/compare/v0.116.0...v0.116.1) (2026-12-09)
+
+
+### Bug Fixes
+
+* keep an AIR subagent that waits on its own background task in one session ([#1795](https://github.com/agentclientprotocol/claude-agent-acp/issues/1795)) ([06f79a8](https://github.com/agentclientprotocol/claude-agent-acp/commit/06f79a8516c2b17ed8c4c4036a317e2c4ede920c))
+
 ## [0.116.0](https://github.com/agentclientprotocol/claude-agent-acp/compare/v0.115.1...v0.116.0) (2026-12-08)
 
 
